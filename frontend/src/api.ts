@@ -742,6 +742,7 @@ export const api = {
   removeDuplicates: (groups: { keepId: string; removeIds: string[] }[]) =>
     send<{ removed: number; failed: { path: string; error: string }[] }>('POST', '/library/duplicates/resolve', { groups }),
   streamUrl: (trackId: string) => `${API_URL}/tracks/${trackId}/stream`,
+  albumDownloadUrl: (albumId: string) => `${API_URL}/albums/${albumId}/download`,
   lyrics: (trackId: string) => request<Lyrics>(`/tracks/${trackId}/lyrics`),
   mixes: () => request<MixSummary[]>('/me/mixes'),
   mix: (id: string) => request<MixDetail>(`/me/mixes/${id}`),
