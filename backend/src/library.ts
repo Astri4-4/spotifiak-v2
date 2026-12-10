@@ -1,8 +1,11 @@
+import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { prisma } from './db.js'
 import type { Prisma } from './generated/prisma/client.js'
+import { resolveMusicPath } from './stream.js'
+import { zipFiles } from './zip.js'
 
 export const trackSelect = {
   id: true,
@@ -70,6 +73,9 @@ const paging = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 })
 
+// Characters Windows and macOS refuse in file names.
+const safeName = (name: string) => name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/[. ]+$/, '').trim() || 'sans titre'
+
 const contains = (q: string) => ({ contains: q, mode: 'insensitive' as const })
 const SEARCH_HISTORY_SIZE = 10
 
@@ -132,6 +138,43 @@ export async function libraryRoutes(app: FastifyInstance) {
       orderBy: trackOrder,
     })
     return { ...toAlbum(album), tracks: tracks.map(toTrack) }
+  })
+
+  // The whole album as a zip of its audio files, as they are in the library.
+  app.get('/albums/:id/download', async (req, reply) => {
+    const { id } = idParams.parse(req.params)
+    const album = await prisma.album.findUnique({ where: { id }, select: { title: true, artist: { select: { name: true } } } })
+    if (!album) return reply.code(404).send({ error: 'Album introuvable' })
+    const tracks = await prisma.track.findMany({
+      where: { albumId: id },
+      select: { path: true, title: true, trackNumber: true, discNumber: true },
+      orderBy: trackOrder,
+    })
+    const multiDisc = tracks.some((t) => (t.discNumber ?? 1) > 1)
+    const folder = safeName(`${album.artist.name} - ${album.title}`)
+    const entries = []
+    for (const [i, t] of tracks.entries()) {
+      const file = resolveMusicPath(t.path)
+      const size = file ? (await stat(file).catch(() => null))?.size : undefined
+      if (!file || size === undefined) continue // missing on disk: leave it out
+      const number = String(t.trackNumber ?? i + 1).padStart(2, '0')
+      const prefix = multiDisc ? `${t.discNumber ?? 1}-${number}` : number
+      entries.push({ file, size, name: `${folder}/${prefix} - ${safeName(t.title)}${path.extname(t.path).toLowerCase()}` })
+    }
+    if (!entries.length) return reply.code(404).send({ error: 'Aucun fichier pour cet album' })
+
+    let zip
+    try {
+      zip = zipFiles(entries)
+    } catch {
+      return reply.code(413).send({ error: 'Album trop volumineux pour une archive (plus de 4 Go)' })
+    }
+    zip.stream.on('error', (err) => req.log.error({ err }, 'album zip failed'))
+    return reply
+      .type('application/zip')
+      .header('content-length', zip.length)
+      .header('content-disposition', `attachment; filename="album.zip"; filename*=UTF-8''${encodeURIComponent(folder)}.zip`)
+      .send(zip.stream)
   })
 
   app.get('/artists', async (req) => {

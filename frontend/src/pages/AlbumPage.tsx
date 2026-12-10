@@ -6,6 +6,7 @@ import { PlayButton } from '../components/PlayButton'
 import { TrackList } from '../components/TrackList'
 import { formatTotalDuration, pluralize } from '../format'
 import { useDominantColor, useFetch } from '../hooks'
+import { DownloadIcon } from '../icons'
 import { usePlayContext } from '../player/usePlayContext'
 
 // Keyed by id so per-album state (header color) starts fresh on navigation.
@@ -47,6 +48,16 @@ function AlbumView({ id }: { id: string }) {
       <div className="action-bar">
         <PlayButton size="lg" playing={isPlaying(album.id)} onClick={() => void playTracks(album.id, album.tracks)} />
         <SaveAlbumButton album={album} />
+        {/* A plain link: the browser downloads the zip itself, with its own progress. */}
+        <a
+          className="heart-button"
+          href={api.albumDownloadUrl(album.id)}
+          download
+          aria-label="Télécharger l'album"
+          title="Télécharger l'album (.zip)"
+        >
+          <DownloadIcon size={32} />
+        </a>
       </div>
 
       <div className="page-inner">
