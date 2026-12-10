@@ -28,6 +28,8 @@ const TABS: [Tab, string][] = [
 ]
 
 const DEBOUNCE_MS = 250
+// A query still on screen after this long is kept in the history, not every keystroke.
+const HISTORY_DELAY_MS = 1500
 
 // Browse tiles get a stable color per name, like Spotify's category tiles.
 const TILE_COLORS = ['#dc148c', '#006450', '#8400e7', '#1e3264', '#e8115b', '#27856a', '#477d95', '#ba5d07', '#e13300', '#503750', '#148a08', '#7358ff']
@@ -47,11 +49,39 @@ function useDebounced<T>(value: T, ms: number) {
   return debounced
 }
 
+function RecentSearches() {
+  const [cleared, setCleared] = useState(false)
+  const { data } = useFetch(() => api.recentSearches(), [])
+  if (cleared || !data?.length) return null
+
+  const clear = () => {
+    setCleared(true)
+    void api.clearRecentSearches()
+  }
+
+  return (
+    <section>
+      <h2 className="section-title">Recherches récentes</h2>
+      <div className="chips">
+        {data.map((q) => (
+          <Link key={q} to={`/search/${encodeURIComponent(q)}`} className="chip">
+            {q}
+          </Link>
+        ))}
+        <button className="chip" onClick={clear}>
+          Effacer
+        </button>
+      </div>
+    </section>
+  )
+}
+
 function BrowseAll() {
   const { data: artists } = useFetch(() => api.artists().then((r) => r.items), [])
   const { data: genres } = useFetch(() => api.genres(), [])
   return (
     <div className="page-inner">
+      <RecentSearches />
       <Link to="/discover" className="discover-banner">
         <strong>Découvrir</strong>
         <span>De nouveaux artistes proches de ce que tu écoutes, à écouter avant de télécharger</span>
@@ -467,6 +497,11 @@ export function SearchPage() {
   const { query = '' } = useParams()
   const debounced = useDebounced(query.trim(), DEBOUNCE_MS)
   const isMobile = useIsMobile()
+  const settled = useDebounced(query.trim(), HISTORY_DELAY_MS)
+
+  useEffect(() => {
+    if (settled) api.addRecentSearch(settled).catch(() => {}) // history is best effort
+  }, [settled])
 
   return (
     <div className="page search-page">

@@ -136,6 +136,19 @@ public final class APIClient: Sendable {
         try await get("/search", query: ["q": query])
     }
 
+    /// The last searches, newest first; kept by the server so every client shows the same.
+    public func recentSearches() async throws -> [String] {
+        try await get("/me/searches")
+    }
+
+    public func addRecentSearch(_ query: String) async throws {
+        try await data("POST", "/me/searches", body: ["query": query])
+    }
+
+    public func clearRecentSearches() async throws {
+        try await data("DELETE", "/me/searches", body: nil as [String: String]?)
+    }
+
     public func publicPlaylists() async throws -> [PublicPlaylist] {
         try await get("/playlists/public")
     }

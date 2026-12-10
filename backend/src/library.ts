@@ -71,6 +71,7 @@ const paging = z.object({
 })
 
 const contains = (q: string) => ({ contains: q, mode: 'insensitive' as const })
+const SEARCH_HISTORY_SIZE = 10
 
 const MOSAIC_SIZE = 4
 
@@ -163,6 +164,43 @@ export async function libraryRoutes(app: FastifyInstance) {
       }),
     ])
     return { ...toArtist(artist), albums: albums.map(toAlbum), tracks: tracks.map(toTrack) }
+  })
+
+  // --- Recent searches ---
+
+  app.get('/me/searches', async (req) => {
+    const rows = await prisma.searchHistory.findMany({
+      where: { userId: req.user!.id },
+      orderBy: { searchedAt: 'desc' },
+      take: SEARCH_HISTORY_SIZE,
+      select: { query: true },
+    })
+    return rows.map((r) => r.query)
+  })
+
+  app.post('/me/searches', async (req, reply) => {
+    const { query } = z.object({ query: z.string().trim().min(1).max(200) }).parse(req.body)
+    const userId = req.user!.id
+    await prisma.searchHistory.upsert({
+      where: { userId_query: { userId, query } },
+      create: { userId, query },
+      update: { searchedAt: new Date() },
+    })
+    // Keep only the most recent entries.
+    const old = await prisma.searchHistory.findMany({
+      where: { userId },
+      orderBy: { searchedAt: 'desc' },
+      skip: SEARCH_HISTORY_SIZE,
+      select: { query: true },
+    })
+    if (old.length) await prisma.searchHistory.deleteMany({ where: { userId, query: { in: old.map((o) => o.query) } } })
+    return reply.code(204).send()
+  })
+
+  app.delete('/me/searches', async (req, reply) => {
+    const { query } = z.object({ query: z.string().optional() }).parse(req.query)
+    await prisma.searchHistory.deleteMany({ where: { userId: req.user!.id, ...(query !== undefined && { query }) } })
+    return reply.code(204).send()
   })
 
   app.get('/search', async (req) => {

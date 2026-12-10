@@ -25,6 +25,7 @@ struct SearchView: View {
     /// The library's artists, as the "Parcourir tout" tiles shown before typing.
     @State private var browse: [Artist] = []
     @State private var genres: [Genre] = []
+    @State private var recent: [String] = []
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
 
@@ -57,6 +58,27 @@ struct SearchView: View {
                 .background(.white, in: RoundedRectangle(cornerRadius: 6))
                 .onTapGesture { focused = true }
 
+                if trimmed.isEmpty && !recent.isEmpty {
+                    section("Recherches récentes") {
+                        ForEach(recent, id: \.self) { text in
+                            Button { query = text } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(Theme.subdued)
+                                    Text(text).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Button("Effacer les recherches récentes") {
+                            recent = []
+                            Task { try? await session.requireAPI().clearRecentSearches() }
+                        }
+                        .font(.subheadline.bold())
+                        .foregroundStyle(Theme.subdued)
+                    }
+                }
                 if trimmed.isEmpty && !browse.isEmpty {
                     NavigationLink(value: Route.discover) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -328,6 +350,7 @@ struct SearchView: View {
     private func search() async {
         let text = trimmed
         guard !text.isEmpty else {
+            recent = (try? await session.requireAPI().recentSearches()) ?? recent
             results = nil
             podcasts = []
             deezer = []
@@ -351,6 +374,10 @@ struct SearchView: View {
             deezerArtists = await artistResults ?? []
             showsAllDeezer = false
             error = nil
+            // Kept in the history only once the query has stayed on screen a moment, not every keystroke.
+            if (try? await Task.sleep(for: .milliseconds(1200))) != nil {
+                try? await api.addRecentSearch(text)
+            }
         } catch is CancellationError {
         } catch let apiError as APIError where apiError.status != 0 {
             error = apiError.message
