@@ -1041,6 +1041,65 @@ a.track-artist:hover,
   background: var(--base);
 }
 
+.recent-searches {
+  max-width: 640px;
+  margin-bottom: 24px;
+}
+
+.recent-searches-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.recent-searches-clear {
+  color: var(--text-subdued);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.recent-searches-clear:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.recent-searches ul {
+  list-style: none;
+}
+
+.recent-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  border-radius: 4px;
+}
+
+.recent-search:hover {
+  background: var(--highlight);
+}
+
+.recent-search-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 10px 12px;
+  color: var(--text);
+}
+
+.recent-search-link svg {
+  flex: none;
+  color: var(--text-subdued);
+}
+
+.recent-search-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .browse-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

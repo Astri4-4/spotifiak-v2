@@ -12,7 +12,7 @@ import { formatDuration } from '../format'
 import { MobileHeader } from '../components/Mobile'
 import { SearchInput } from '../components/SearchInput'
 import { useFetch, useIsMobile } from '../hooks'
-import { CheckIcon, DownloadIcon } from '../icons'
+import { CheckIcon, ClockIcon, CloseIcon, DownloadIcon } from '../icons'
 import { usePlayContext } from '../player/usePlayContext'
 
 type Tab = 'all' | 'tracks' | 'albums' | 'artists' | 'playlists' | 'podcasts' | 'deezer'
@@ -50,28 +50,41 @@ function useDebounced<T>(value: T, ms: number) {
 }
 
 function RecentSearches() {
-  const [cleared, setCleared] = useState(false)
   const { data } = useFetch(() => api.recentSearches(), [])
-  if (cleared || !data?.length) return null
+  const [removed, setRemoved] = useState<Set<string> | 'all'>(new Set())
+  const items = removed === 'all' ? [] : (data ?? []).filter((q) => !removed.has(q))
+  if (!items.length) return null
 
+  const remove = (q: string) => {
+    setRemoved((prev) => (prev === 'all' ? prev : new Set(prev).add(q)))
+    void api.removeRecentSearch(q)
+  }
   const clear = () => {
-    setCleared(true)
+    setRemoved('all')
     void api.clearRecentSearches()
   }
 
   return (
-    <section>
-      <h2 className="section-title">Recherches récentes</h2>
-      <div className="chips">
-        {data.map((q) => (
-          <Link key={q} to={`/search/${encodeURIComponent(q)}`} className="chip">
-            {q}
-          </Link>
-        ))}
-        <button className="chip" onClick={clear}>
-          Effacer
+    <section className="recent-searches">
+      <div className="recent-searches-header">
+        <h2 className="section-title">Recherches récentes</h2>
+        <button className="recent-searches-clear" onClick={clear}>
+          Tout effacer
         </button>
       </div>
+      <ul>
+        {items.map((q) => (
+          <li key={q} className="recent-search">
+            <Link to={`/search/${encodeURIComponent(q)}`} className="recent-search-link">
+              <ClockIcon size={16} />
+              <span>{q}</span>
+            </Link>
+            <button className="icon-button" onClick={() => remove(q)} aria-label={`Retirer « ${q} » de l'historique`}>
+              <CloseIcon size={14} />
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

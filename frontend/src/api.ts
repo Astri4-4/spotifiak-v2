@@ -725,6 +725,7 @@ export const api = {
   calendar: () => request<Calendar>('/me/calendar'),
   recentSearches: () => request<string[]>('/me/searches'),
   addRecentSearch: (q: string) => send<void>('POST', '/me/searches', { query: q }),
+  removeRecentSearch: (q: string) => send<void>('DELETE', `/me/searches?${query({ query: q })}`),
   clearRecentSearches: () => send<void>('DELETE', '/me/searches'),
   deezerSearch: (q: string) => request<DeezerTrack[]>(`/deezer/search?${query({ q })}`),
   deezerAlbums: (q: string) => request<DeezerAlbum[]>(`/deezer/search?${query({ q, type: 'album' })}`),
