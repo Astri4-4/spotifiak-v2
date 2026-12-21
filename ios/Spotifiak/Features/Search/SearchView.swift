@@ -14,7 +14,8 @@ struct SearchView: View {
     @State private var deezer: [DeezerTrack]?
     @State private var deezerAlbums: [DeezerAlbum] = []
     @State private var deezerArtists: [DeezerArtist] = []
-    @State private var showsAllDeezer = false
+    /// One kind of result; nil shows a few of each.
+    @State private var filter: Filter?
     /// Downloads started during this search, by "track:<id>", "album:<id>", "artist:<id>".
     @State private var started: [String: DownloadState] = [:]
     /// Asked before downloading a whole discography.
@@ -26,6 +27,11 @@ struct SearchView: View {
     @State private var browse: [Artist] = []
     @State private var genres: [Genre] = []
     @State private var recent: [String] = []
+
+    enum Filter: String, CaseIterable {
+        case artists = "Artistes", tracks = "Titres", albums = "Albums", playlists = "Playlists", podcasts = "Podcasts",
+             deezer = "À télécharger"
+    }
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
 
@@ -127,14 +133,27 @@ struct SearchView: View {
                         }
                     }
                 } else if let results {
-                    if !results.tracks.isEmpty {
-                        section("Titres") {
-                            ForEach(results.tracks.indices, id: \.self) { TrackRow(tracks: results.tracks, index: $0) }
+                    // Library first, then what Deezer can download; with no chip selected, a few of each kind.
+                    FilterChips(selection: $filter).padding(.horizontal, -16)
+                    if shows(.artists) && !results.artists.isEmpty {
+                        section("Artistes", more: results.artists.count > 3 ? .artists : nil) {
+                            ForEach(capped(results.artists, 3)) { artist in
+                                NavigationLink(value: Route.artist(artist.id)) {
+                                    row(session.api?.pictureURL(artist: artist), artist.name, "Artiste", circle: true)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
-                    if !results.albums.isEmpty {
-                        section("Albums") {
-                            ForEach(results.albums) { album in
+                    if shows(.tracks) && !results.tracks.isEmpty {
+                        section("Titres", more: results.tracks.count > 4 ? .tracks : nil) {
+                            // Indices into the whole list: playing one queues every result.
+                            ForEach(capped(Array(results.tracks.indices), 4), id: \.self) { TrackRow(tracks: results.tracks, index: $0) }
+                        }
+                    }
+                    if shows(.albums) && !results.albums.isEmpty {
+                        section("Albums", more: results.albums.count > 3 ? .albums : nil) {
+                            ForEach(capped(results.albums, 3)) { album in
                                 NavigationLink(value: Route.album(album.id)) {
                                     row(session.api?.coverURL(album: album), album.title, "Album • \(album.artist.name)", circle: false)
                                 }
@@ -142,9 +161,9 @@ struct SearchView: View {
                             }
                         }
                     }
-                    if !results.playlists.isEmpty {
-                        section("Playlists") {
-                            ForEach(results.playlists) { playlist in
+                    if shows(.playlists) && !results.playlists.isEmpty {
+                        section("Playlists", more: results.playlists.count > 3 ? .playlists : nil) {
+                            ForEach(capped(results.playlists, 3)) { playlist in
                                 NavigationLink(value: Route.playlist(playlist.id)) {
                                     HStack(spacing: 12) {
                                         Mosaic(covers: playlist.covers).frame(width: 48, height: 48)
@@ -163,9 +182,9 @@ struct SearchView: View {
                             }
                         }
                     }
-                    if !podcasts.isEmpty {
-                        section("Podcasts") {
-                            ForEach(podcasts, id: \.feedUrl) { podcast in
+                    if shows(.podcasts) && !podcasts.isEmpty {
+                        section("Podcasts", more: podcasts.count > 3 ? .podcasts : nil) {
+                            ForEach(capped(podcasts, 3), id: \.feedUrl) { podcast in
                                 NavigationLink(value: podcast.podcastId.map(Route.podcast) ?? .podcastFeed(podcast.feedUrl)) {
                                     row(podcast.imageUrl, podcast.title, "Podcast • \(podcast.author ?? "")", circle: false)
                                 }
@@ -173,17 +192,7 @@ struct SearchView: View {
                             }
                         }
                     }
-                    deezerSection
-                    if !results.artists.isEmpty {
-                        section("Artistes") {
-                            ForEach(results.artists) { artist in
-                                NavigationLink(value: Route.artist(artist.id)) {
-                                    row(session.api?.pictureURL(artist: artist), artist.name, "Artiste", circle: true)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
+                    if shows(.deezer) { deezerSection }
                 }
             }
             .padding()
@@ -224,12 +233,19 @@ struct SearchView: View {
         }
     }
 
-    /// "Sur Deezer": tracks to download into the library (8, then all on demand), then albums and
-    /// artists (their discography). What the library already has plays or opens instead.
+    /// What deemix can download into the library: tracks, albums, artists (their discography).
+    /// What the library already has plays or opens instead.
     @ViewBuilder private var deezerSection: some View {
+        if filter == nil && (deezer?.isEmpty == false || !deezerAlbums.isEmpty || !deezerArtists.isEmpty) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("À télécharger depuis Deezer").font(.title2.bold())
+                Text("Pas encore dans ta bibliothèque : touche ↓ pour l'ajouter.").font(.subheadline).foregroundStyle(Theme.subdued)
+            }
+            .padding(.top, 8)
+        }
         if let deezer, !deezer.isEmpty {
-            section("Sur Deezer") {
-                ForEach(showsAllDeezer ? deezer : Array(deezer.prefix(8))) { track in
+            section("Titres sur Deezer", more: deezer.count > 4 ? .deezer : nil) {
+                ForEach(capped(deezer, 4)) { track in
                     HStack(spacing: 12) {
                         RemoteImage(url: track.album.cover_medium).frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: 2) {
@@ -253,18 +269,13 @@ struct SearchView: View {
                         }
                     }
                 }
-                if deezer.count > 8 && !showsAllDeezer {
-                    Button("Plus de résultats Deezer") { showsAllDeezer = true }
-                        .font(.subheadline.bold())
-                        .foregroundStyle(Theme.subdued)
-                }
             }
         } else if deezer == nil {
             Text("Deezer est injoignable (deemix ne répond pas).").font(.footnote).foregroundStyle(Theme.subdued)
         }
         if !deezerAlbums.isEmpty {
-            section("Albums sur Deezer") {
-                ForEach(deezerAlbums.prefix(6)) { album in
+            section("Albums sur Deezer", more: deezerAlbums.count > 3 ? .deezer : nil) {
+                ForEach(capped(deezerAlbums, 3)) { album in
                     HStack(spacing: 12) {
                         row(album.cover_medium, album.title, "\(album.artist.name) • \(trackCount(album.nb_tracks))", circle: false)
                         if let id = album.libraryAlbumId {
@@ -281,8 +292,8 @@ struct SearchView: View {
             }
         }
         if !deezerArtists.isEmpty {
-            section("Artistes sur Deezer") {
-                ForEach(deezerArtists.prefix(5)) { artist in
+            section("Artistes sur Deezer", more: deezerArtists.count > 3 ? .deezer : nil) {
+                ForEach(capped(deezerArtists, 3)) { artist in
                     HStack(spacing: 12) {
                         row(artist.picture_medium, artist.name, "\(artist.nb_album) album\(artist.nb_album > 1 ? "s" : "")", circle: true)
                         if let id = artist.libraryArtistId {
@@ -340,12 +351,26 @@ struct SearchView: View {
         }
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    /// `more`: the filter that lists everything, offered while "Tout" shows only a few.
+    private func section<Content: View>(_ title: String, more: Filter? = nil, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title3.bold())
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.title3.bold())
+                Spacer()
+                if filter == nil, let more {
+                    Button("Tout afficher") { filter = more }
+                        .font(.subheadline.bold())
+                        .foregroundStyle(Theme.subdued)
+                }
+            }
             content()
         }
     }
+
+    private func shows(_ kind: Filter) -> Bool { filter == nil || filter == kind }
+
+    /// The first `count` while showing every kind, all of them once filtered.
+    private func capped<T>(_ items: [T], _ count: Int) -> [T] { filter == nil ? Array(items.prefix(count)) : items }
 
     private func search() async {
         let text = trimmed
@@ -356,7 +381,7 @@ struct SearchView: View {
             deezer = []
             deezerAlbums = []
             deezerArtists = []
-            showsAllDeezer = false
+            filter = nil
             error = nil
             return
         }
@@ -372,7 +397,6 @@ struct SearchView: View {
             deezer = await deezerResults
             deezerAlbums = await albumResults ?? []
             deezerArtists = await artistResults ?? []
-            showsAllDeezer = false
             error = nil
             // Kept in the history only once the query has stayed on screen a moment, not every keystroke.
             if (try? await Task.sleep(for: .milliseconds(1200))) != nil {

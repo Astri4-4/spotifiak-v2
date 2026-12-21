@@ -67,7 +67,6 @@ struct RootView: View {
 
     private func tab<Content: View>(_ id: AppTab, _ title: String, systemImage: String, @ViewBuilder content: () -> Content) -> some View {
         TabStack(tab: id, pending: $pending, content: content())
-            .safeAreaInset(edge: .bottom) { MiniPlayer() }
             .toolbarBackground(Color.black.opacity(0.95), for: .tabBar)
             .toolbarBackground(.visible, for: .tabBar)
             .tabItem { Label(title, systemImage: systemImage) }
@@ -130,7 +129,10 @@ private struct TabStack<Content: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.base)
                 .toolbarBackground(Theme.base, for: .navigationBar)
-                .navigationDestination(for: Route.self) { RouteView(route: $0) }
+                // On each screen, not around the stack: an inset outside the NavigationStack doesn't
+                // reach its scroll views, so the end of every page slid under the mini player.
+                .safeAreaInset(edge: .bottom) { MiniPlayer() }
+                .navigationDestination(for: Route.self) { RouteView(route: $0).safeAreaInset(edge: .bottom) { MiniPlayer() } }
         }
         .environment(\.navigate) { path.append($0) }
         .environment(\.canNavigate, true)
