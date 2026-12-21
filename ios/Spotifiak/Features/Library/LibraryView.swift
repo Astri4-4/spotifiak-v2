@@ -24,7 +24,7 @@ struct LibraryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            chips
+            FilterChips(selection: $filter)
             // Outside the loaded list: downloads play when the server can't be reached.
             if !offline.tracks.isEmpty || offline.remaining > 0 {
                 NavigationLink(value: Route.offline) {
@@ -145,27 +145,6 @@ struct LibraryView: View {
             .accessibilityLabel("Créer")
         }
         .padding(.horizontal)
-    }
-
-    /// Spotify's filter pills; tapping the selected one clears it.
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Filter.allCases, id: \.self) { kind in
-                    Button { filter = filter == kind ? nil : kind } label: {
-                        Text(kind.rawValue)
-                            .font(.footnote)
-                            .foregroundStyle(filter == kind ? .black : .white)
-                            .padding(.horizontal, 14)
-                            .frame(height: 32)
-                            .background(filter == kind ? Theme.green : Theme.elevated, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(filter == kind ? .isSelected : [])
-                }
-            }
-            .padding(.horizontal)
-        }
     }
 
     private func load() async throws -> Collection {
